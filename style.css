@@ -22,11 +22,6 @@
   z-index: 1;
 }
 
-.drawably-canvas {
-  position: absolute;
-  pointer-events: none;
-}
-
 /* painted PNG frames: normal views, so text sits above them everywhere */
 .drawably-frame {
   position: absolute;
@@ -142,7 +137,7 @@
   opacity: 0.6;
 }
 
-.drawably-button.is-loading .drawably-canvas {
+.drawably-button.is-loading .drawably-frame {
   animation-duration: 450ms;
 }
 
@@ -265,7 +260,18 @@
 .drawably-highlight,
 .drawably-circle {
   display: inline-block;
+  width: -webkit-fit-content;
+  width: fit-content;
   max-width: 100%;
+}
+
+/* the content wrapper is a block by default; inline content lets the
+   inline-block host shrink to the phrase instead of the whole line, which
+   mini program layout otherwise does */
+.drawably-underline > .drawably-content,
+.drawably-highlight > .drawably-content,
+.drawably-circle > .drawably-content {
+  display: inline;
 }
 
 /* chip */

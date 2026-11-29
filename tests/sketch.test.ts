@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildFrames, type CanvasSink, type DrawOp, paintFrame } from "../src/sketch.js";
+import { buildFrames, type CanvasSink, type DrawOp, PAD, paintFrame } from "../src/sketch.js";
 import type { SketchLayer } from "../src/sketch.js";
 import { roughLine } from "../src/rough.js";
 
@@ -72,8 +72,8 @@ describe("paintFrame", () => {
   it("clears the padded cell and translates the drawing by PAD", () => {
     const { ctx, values } = recorder();
     paintFrame(ctx, ops, 100, 20);
-    expect(values[0]).toEqual({ x: -4, y: -4, w: 108, h: 28 });
-    expect(values[1]).toEqual({ x: 4, y: 4 });
+    expect(values[0]).toEqual({ x: -PAD, y: -PAD, w: 100 + PAD * 2, h: 20 + PAD * 2 });
+    expect(values[1]).toEqual({ x: PAD, y: PAD });
   });
 
   it("applies each layer's stroke, width and alpha", () => {

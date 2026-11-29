@@ -2,7 +2,7 @@ import { type PathSink, type RoughOptions, type Stroke, tracePath } from "./roug
 
 // the canvas is drawn this many px larger than the host on every side so a
 // stroke sitting on the edge (or an underline under the text box) is not cut
-export const PAD = 4;
+export const PAD = 14;
 
 export interface Paint {
   stroke?: string;
@@ -32,6 +32,7 @@ export interface CanvasSink extends PathSink {
   clearRect(x: number, y: number, w: number, h: number): void;
   translate(x: number, y: number): void;
   scale(x: number, y: number): void;
+  setTransform?(a: number, b: number, c: number, d: number, e: number, f: number): void;
   setLineDash?(segments: number[]): void;
   lineWidth: number;
   strokeStyle: string;

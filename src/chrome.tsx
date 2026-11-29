@@ -1,5 +1,5 @@
 import Taro from "@tarojs/taro";
-import { Canvas, View } from "@tarojs/components";
+import { View } from "@tarojs/components";
 import type { ViewProps } from "@tarojs/components/types/View";
 import {
   forwardRef,
@@ -33,7 +33,7 @@ interface Box {
   h: number;
 }
 
-interface CanvasNode {
+interface RasterNode {
   width: number;
   height: number;
   getContext(type: "2d"): CanvasSink | null;
@@ -48,24 +48,32 @@ function pixelRatio(): number {
   }
 }
 
-// a selector query result names the canvas node only by its API; width,
-// height and a 2d context are what the painter needs
-function asCanvasNode(value: unknown): CanvasNode | null {
-  if (!value || typeof value !== "object") return null;
-  if (!("getContext" in value) || typeof value.getContext !== "function") return null;
-  return value as CanvasNode;
-}
-
-// H5 puts the real <canvas> inside Taro's custom element; some versions
-// return the wrapper, so unwrap it before giving up
-function h5Canvas(id: string): CanvasNode | null {
-  if (typeof document === "undefined") return null;
-  const host = document.getElementById(id);
-  if (!host) return null;
-  const canvas = host instanceof HTMLCanvasElement ? host : host.querySelector("canvas");
-  // a DOM canvas has a wider strokeStyle union than the painter writes to
-  if (!(canvas instanceof HTMLCanvasElement)) return null;
-  return canvas as unknown as CanvasNode;
+// The sketch is rasterized on an offscreen surface: a visible mini program
+// canvas composites above webview text, and a hidden one is not reliably
+// initialized on first open. OffscreenCanvas is not a component at all, so
+// neither problem applies.
+function createRaster(): RasterNode | null {
+  // H5 has a real detached canvas; mini programs have no DOM and use the
+  // offscreen canvas API. Neither is part of the component tree, so neither
+  // can cover text or be culled for being offscreen.
+  if (typeof document !== "undefined") {
+    const canvas = document.createElement("canvas");
+    // a DOM canvas has a wider strokeStyle union than the painter writes to
+    return canvas as unknown as RasterNode;
+  }
+  const createOffscreen = (Taro as { createOffscreenCanvas?: (o: unknown) => unknown })
+    .createOffscreenCanvas;
+  if (typeof createOffscreen === "function") {
+    try {
+      const canvas = createOffscreen.call(Taro, { type: "2d", width: 1, height: 1 });
+      if (canvas && typeof canvas === "object" && "getContext" in canvas) {
+        return canvas as RasterNode;
+      }
+    } catch {
+      return null;
+    }
+  }
+  return null;
 }
 
 export const Chrome = forwardRef<ChromeHandle, ChromeProps>(function Chrome(props, ref) {
@@ -73,14 +81,13 @@ export const Chrome = forwardRef<ChromeHandle, ChromeProps>(function Chrome(prop
   const autoId = useRef<string>();
   if (!autoId.current) autoId.current = nextId("drawably");
   const hostId = id ?? autoId.current;
-  const canvasId = `${hostId}-paint`;
   const frameTotal = frameCount(boil);
 
   const [box, setBox] = useState<Box | null>(null);
-  const [node, setNode] = useState<CanvasNode | null>(null);
-  // A mini program canvas is a native component that composites above webview
-  // text, so the visible chrome is a PNG background painted behind the
-  // content. The canvas only exists to produce those images.
+  const rasterRef = useRef<RasterNode | null>(null);
+  // A visible mini program canvas composites above webview text and a hidden
+  // one is not reliably initialized on first open, so the chrome is a PNG
+  // background painted behind the content and the rasterizer is offscreen.
   const [frameUrls, setFrameUrls] = useState<string[]>([]);
 
   const measure = useCallback(() => {
@@ -114,41 +121,13 @@ export const Chrome = forwardRef<ChromeHandle, ChromeProps>(function Chrome(prop
     };
   }, [measure]);
 
-  useEffect(() => {
-    if (!box) return;
-    let alive = true;
-    let attempts = 0;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-
-    const acquire = () => {
-      Taro.createSelectorQuery()
-        .select(`#${canvasId}`)
-        .fields({ node: true, size: true })
-        .exec((res) => {
-          if (!alive) return;
-          const entry = res?.[0];
-          const found =
-            entry && typeof entry === "object" && "node" in entry
-              ? asCanvasNode(entry.node)
-              : null;
-          const resolved = found ?? h5Canvas(canvasId);
-          if (resolved) setNode(resolved);
-          else if (attempts++ < 40) timer = setTimeout(acquire, 50);
-        });
-    };
-
-    acquire();
-    return () => {
-      alive = false;
-      clearTimeout(timer);
-    };
-  }, [box, canvasId]);
-
   const ratio = useRef<number>();
   if (ratio.current === undefined) ratio.current = pixelRatio();
 
   useEffect(() => {
-    if (!box || !node) return;
+    if (!box) return;
+    const raster = rasterRef.current ?? (rasterRef.current = createRaster());
+    if (!raster) return;
     const dpr = ratio.current ?? 1;
     const cellW = Math.max(1, Math.round((box.w + PAD * 2) * dpr));
     const cellH = Math.max(1, Math.round((box.h + PAD * 2) * dpr));
@@ -156,15 +135,20 @@ export const Chrome = forwardRef<ChromeHandle, ChromeProps>(function Chrome(prop
     const urls: string[] = [];
 
     for (const frame of ops) {
-      // canvas width assignment resets the context, so sizes and scale are
-      // re-applied before every paint
-      node.width = cellW;
-      node.height = cellH;
-      const ctx = node.getContext("2d");
+      // Reusing one canvas for several frames needs an explicit reset: some
+      // mini program runtimes keep the transform when width/height are
+      // assigned, so a plain scale() would compound per frame and draw the
+      // second frame at dpr^2. Zero first forces the size to change.
+      raster.width = 0;
+      raster.height = 0;
+      raster.width = cellW;
+      raster.height = cellH;
+      const ctx = raster.getContext("2d");
       if (!ctx) return;
-      ctx.scale(dpr, dpr);
+      if (typeof ctx.setTransform === "function") ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      else ctx.scale(dpr, dpr);
       paintFrame(ctx, frame, box.w, box.h);
-      const url = node.toDataURL?.("image/png");
+      const url = raster.toDataURL?.("image/png");
       urls.push(url ?? "");
     }
 
@@ -173,19 +157,7 @@ export const Chrome = forwardRef<ChromeHandle, ChromeProps>(function Chrome(prop
         prev.length === urls.length && prev.every((u, i) => u === urls[i]) ? prev : urls,
       );
     }
-  }, [box, node, frameTotal, layers, seed, roughness, boil]);
-
-  const canvasStyle = useMemo(
-    () => ({
-      position: "absolute" as const,
-      left: "-9999px",
-      top: "0px",
-      width: "1px",
-      height: "1px",
-      opacity: 0,
-    }),
-    [],
-  );
+  }, [box, frameTotal, layers, seed, roughness, boil]);
 
   const frameStyle = useMemo(() => {
     if (!box) return undefined;
@@ -206,15 +178,6 @@ export const Chrome = forwardRef<ChromeHandle, ChromeProps>(function Chrome(prop
 
   return (
     <View id={hostId} className={hostClass} style={style} {...rest}>
-      {box && (
-        <Canvas
-          id={canvasId}
-          type="2d"
-          ariaHidden
-          className="drawably-canvas"
-          style={canvasStyle}
-        />
-      )}
       {frameUrls.map((url, frame) => (
         <View
           key={`frame-${frame}`}

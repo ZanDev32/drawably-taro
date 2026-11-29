@@ -180,9 +180,9 @@ export function highlightLayers(ink: Ink): SketchLayer[] {
 
 // circle overshoots the text box the way a hand loops around a word rather
 // than tracing its edges (tuned on 16 to 48px Inter)
-const CIRCLE_PAD_X = 1.15;
-const CIRCLE_PAD_Y = 1.4;
-const CIRCLE_PAD = 4;
+const CIRCLE_PAD_X = 1.1;
+const CIRCLE_PAD_Y = 1.02;
+const CIRCLE_PAD = 1;
 
 export function circleLayers(ink: Ink): SketchLayer[] {
   return [

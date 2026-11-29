@@ -15,7 +15,7 @@ DOM, no SVG, no `getClientRects`, no `ResizeObserver`.
 
 - **PNG chrome, Taro content.** A mini program canvas composites above
   webview text even when its pixels are transparent, so the visible sketch is a
-  PNG background painted behind the content. The canvas is a single hidden
+  PNG background painted behind the content. The canvas is a single offscreen
   rasterizer per control. Nothing in the chrome receives a tap or contributes
   layout. `Input`, `Textarea` and `Picker` stay real Taro components. Checkbox,
   radio and toggle are `View`s because mini program checkboxes cannot be
@@ -25,7 +25,7 @@ DOM, no SVG, no `getClientRects`, no `ResizeObserver`.
 - **Determinism.** Same seed, same stroke. All randomness goes through
   `mulberry32`; `Math.random()` exists only in `randomSeed()`.
 - **Boil is CSS, not JS.** Three frames are painted and encoded once through
-  one hidden canvas, then shown as three background views whose opacity a
+  one offscreen canvas, then shown as three background views whose opacity a
   single `step-end` keyframe swaps. No rAF, no interval, no redraw per frame.
   `boil: 0` renders one frame.
 - **Reduced motion.** The CSS media query freezes the clock on frame 0 and
@@ -55,7 +55,7 @@ DOM, no SVG, no `getClientRects`, no `ResizeObserver`.
 | `src/sketch.ts` | layer/paint types, `buildFrames`, `paintFrame`, `PAD`, frame constants |
 | `src/layers.ts` | per-control layer definitions, the only place colours and stroke widths are attached |
 | `src/arrow.ts` | anchor-to-anchor geometry, free of Taro APIs (the component renders CSS strokes) |
-| `src/chrome.tsx` | measurement, one hidden canvas, PNG frame generation, background stack, content wrapper |
+| `src/chrome.tsx` | measurement, one offscreen canvas, PNG frame generation, background stack, content wrapper |
 | `src/provider.tsx` | theme context |
 | `src/components/*` | Taro components; no drawing logic beyond resolving options |
 | `style.css` | host/content layout, frame keyframes, reduced motion |

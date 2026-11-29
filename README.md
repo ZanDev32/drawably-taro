@@ -17,7 +17,7 @@ the boil cycle and the visual language, and replaces the renderer:
 | Original | This port |
 | --- | --- |
 | `<button>`, `<input>`, `<select>` | Taro `View`, `Input`, `Picker` |
-| SVG paths injected under the control | one hidden canvas paints PNG frames, shown as background images behind the content |
+| SVG paths injected under the control | one offscreen canvas paints PNG frames, shown as background images behind the content |
 | `style.css` keyframes swapping path opacity | the same keyframes swapping three background frames |
 | `offsetWidth` / `getClientRects` | `SelectorQuery` bounding rect |
 | attach functions returning a handle | React components, `seed` prop, `ref.resketch()` |
@@ -146,7 +146,7 @@ Strokes boil gently: three frames of the same sketch, micro-wobbled around a
 shared base, painted once and cycled by CSS opacity at 1200ms.
 `prefers-reduced-motion: reduce` freezes the cycle and every transition.
 
-Each boiling control owns one hidden canvas and three background frames. It
+Each boiling control owns one offscreen canvas and three background frames. It
 paints and encodes the three frames only when its options or size change, not
 per animation step. For long pages, pass `boil={0}` on decorative pieces or on
 the whole provider theme to keep one frame and one canvas.
