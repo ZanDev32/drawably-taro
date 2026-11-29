@@ -15,13 +15,12 @@ Replace it with an appid you own before opening the project.
 
 The [wechat-devtools-mcp](https://github.com/watertian/wechat-devtools-mcp)
 server drives the IDE through the CLI and `miniprogram-automator`. It only
-ships Windows and macOS defaults, so a Linux run needs two local adjustments:
-
-- point `WECHAT_DEVTOOLS_CLI` at a wrapper that starts the Electron app with
-  `ELECTRON_RUN_AS_NODE=1` (the community AppImage's bundled `node` shim slices
-  the command away), and
-- teach its IDE state reader the community profile path
-  `~/.config/wechat-devtools/app/<hash>/Default`.
+ships Windows and macOS defaults; Linux support is proposed upstream in
+[WaterTian/wechat-devtools-mcp#14](https://github.com/WaterTian/wechat-devtools-mcp/pull/14),
+with the same patches on the [ZanDev32 fork](https://github.com/ZanDev32/wechat-devtools-mcp)
+until it lands. The patch resolves the AppImage, extracts it once, runs the CLI
+through the bundled Electron (the `bin/node` shim otherwise drops the
+subcommand), and reads state from `~/.config/wechat-devtools/app`.
 
 Once the IDE has the project open and the service port is on, the useful calls
 are `wechat_automator(action="start")`, `wechat_screenshot(full_page=true)`,
