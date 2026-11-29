@@ -31,8 +31,18 @@ takes children, arrow takes element ids.
 
 ## Install
 
+This fork is not published to npm. Build it from the repository and link it
+into your app:
+
 ```sh
-bun add drawably-taro
+git clone https://github.com/ZanDev32/drawably
+cd drawably
+bun install
+bun run build
+bun link
+
+# in your Taro app
+bun link drawably-taro
 ```
 
 Taro 4 and React 18 are peers. Import the stylesheet once, in `app.ts`:
