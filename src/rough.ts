@@ -9,6 +9,23 @@ export interface RoughOptions {
 
 export type Pt = [number, number];
 
+// x/y mirror SVG path commands so the same stroke can be replayed on a 2D
+// canvas or serialized back to a `d` attribute
+export type Cmd =
+  | { c: "M"; x: number; y: number }
+  | { c: "L"; x: number; y: number }
+  | { c: "Q"; cx: number; cy: number; x: number; y: number }
+  | { c: "Z" };
+
+export type Stroke = Cmd[];
+
+export interface PathSink {
+  moveTo(x: number, y: number): void;
+  lineTo(x: number, y: number): void;
+  quadraticCurveTo(cx: number, cy: number, x: number, y: number): void;
+  closePath(): void;
+}
+
 export function sampleLine(x1: number, y1: number, x2: number, y2: number, step = 8): Pt[] {
   const n = Math.max(2, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / step));
   return Array.from({ length: n + 1 }, (_, i) => [
@@ -54,17 +71,19 @@ export function jitter(points: Pt[], rand: () => number, amp: number): Pt[] {
   return points.map(([x, y]) => [x + (rand() * 2 - 1) * amp, y + (rand() * 2 - 1) * amp]);
 }
 
-function toPath(points: Pt[], close: boolean): string {
-  let d = `M${points[0][0].toFixed(2)} ${points[0][1].toFixed(2)}`;
+// midpoint-quadratic smoothing matches the original SVG output exactly
+function commands(points: Pt[], close: boolean): Stroke {
+  const out: Stroke = [{ c: "M", x: points[0][0], y: points[0][1] }];
   for (let i = 1; i < points.length - 1; i++) {
     const [cx, cy] = points[i];
     const mx = (cx + points[i + 1][0]) / 2;
     const my = (cy + points[i + 1][1]) / 2;
-    d += `Q${cx.toFixed(2)} ${cy.toFixed(2)} ${mx.toFixed(2)} ${my.toFixed(2)}`;
+    out.push({ c: "Q", cx, cy, x: mx, y: my });
   }
   const [lx, ly] = points[points.length - 1];
-  d += `L${lx.toFixed(2)} ${ly.toFixed(2)}`;
-  return close ? d + "Z" : d;
+  out.push({ c: "L", x: lx, y: ly });
+  if (close) out.push({ c: "Z" });
+  return out;
 }
 
 function boilPass(points: Pt[], o: RoughOptions): Pt[] {
@@ -72,20 +91,40 @@ function boilPass(points: Pt[], o: RoughOptions): Pt[] {
   return jitter(points, mulberry32(o.boilSeed), o.boil);
 }
 
-function doubleStroke(points: Pt[], o: RoughOptions, close: boolean): string {
+function doubleStroke(points: Pt[], o: RoughOptions, close: boolean): Stroke {
   const rand = mulberry32(o.seed);
   const amp = 1.5 * o.roughness;
-  return (
-    toPath(boilPass(jitter(points, rand, amp), o), close) +
-    toPath(boilPass(jitter(points, rand, amp * 1.4), o), close)
-  );
+  return [
+    ...commands(boilPass(jitter(points, rand, amp), o), close),
+    ...commands(boilPass(jitter(points, rand, amp * 1.4), o), close),
+  ];
 }
 
-export function roughLine(x1: number, y1: number, x2: number, y2: number, o: RoughOptions): string {
+export function toPath(stroke: Stroke): string {
+  let d = "";
+  for (const cmd of stroke) {
+    if (cmd.c === "M") d += `M${cmd.x.toFixed(2)} ${cmd.y.toFixed(2)}`;
+    else if (cmd.c === "L") d += `L${cmd.x.toFixed(2)} ${cmd.y.toFixed(2)}`;
+    else if (cmd.c === "Q") d += `Q${cmd.cx.toFixed(2)} ${cmd.cy.toFixed(2)} ${cmd.x.toFixed(2)} ${cmd.y.toFixed(2)}`;
+    else d += "Z";
+  }
+  return d;
+}
+
+export function tracePath(sink: PathSink, stroke: Stroke): void {
+  for (const cmd of stroke) {
+    if (cmd.c === "M") sink.moveTo(cmd.x, cmd.y);
+    else if (cmd.c === "L") sink.lineTo(cmd.x, cmd.y);
+    else if (cmd.c === "Q") sink.quadraticCurveTo(cmd.cx, cmd.cy, cmd.x, cmd.y);
+    else sink.closePath();
+  }
+}
+
+export function roughLine(x1: number, y1: number, x2: number, y2: number, o: RoughOptions): Stroke {
   return doubleStroke(sampleLine(x1, y1, x2, y2), o, false);
 }
 
-export function roughCircle(cx: number, cy: number, r: number, o: RoughOptions): string {
+export function roughCircle(cx: number, cy: number, r: number, o: RoughOptions): Stroke {
   return roughEllipse(cx, cy, r, r, o);
 }
 
@@ -95,7 +134,7 @@ export function roughEllipse(
   rx: number,
   ry: number,
   o: RoughOptions,
-): string {
+): Stroke {
   // Ramanujan's perimeter approximation, sampled every 8px like the lines
   const h = ((rx - ry) / (rx + ry)) ** 2;
   const perimeter = Math.PI * (rx + ry) * (1 + (3 * h) / (10 + Math.sqrt(4 - 3 * h)));
@@ -106,7 +145,7 @@ export function roughEllipse(
 const ARROW_HEAD = 12;
 const ARROW_HEAD_ANGLE = Math.PI / 6;
 
-export function roughArrow(x1: number, y1: number, x2: number, y2: number, o: RoughOptions): string {
+export function roughArrow(x1: number, y1: number, x2: number, y2: number, o: RoughOptions): Stroke {
   const a = Math.atan2(y2 - y1, x2 - x1);
   const wing = (da: number): Pt => [
     x2 - ARROW_HEAD * Math.cos(a + da),
@@ -117,8 +156,8 @@ export function roughArrow(x1: number, y1: number, x2: number, y2: number, o: Ro
   const rand = mulberry32(o.seed);
   const amp = 1.2 * o.roughness;
   const head = (px: number, py: number) =>
-    toPath(boilPass(jitter(sampleLine(x2, y2, px, py, 4), rand, amp), o), false);
-  return roughLine(x1, y1, x2, y2, o) + head(lx, ly) + head(rx, ry);
+    commands(boilPass(jitter(sampleLine(x2, y2, px, py, 4), rand, amp), o), false);
+  return [...roughLine(x1, y1, x2, y2, o), ...head(lx, ly), ...head(rx, ry)];
 }
 
 export function roughRoundedRect(
@@ -128,21 +167,21 @@ export function roughRoundedRect(
   h: number,
   r: number,
   o: RoughOptions,
-): string {
+): Stroke {
   return doubleStroke(roundedRectPoints(x, y, w, h, r), o, true);
 }
 
-export function roughCheckmark(x: number, y: number, w: number, h: number, o: RoughOptions): string {
+export function roughCheckmark(x: number, y: number, w: number, h: number, o: RoughOptions): Stroke {
   const rand = mulberry32(o.seed);
   const pts: Pt[] = [
     ...sampleLine(x, y + h * 0.6, x + w * 0.35, y + h, 4),
-    // ponytail: duplicate vertex keeps the corner sharp under midpoint smoothing
+    // duplicate vertex keeps the corner sharp under midpoint smoothing
     ...sampleLine(x + w * 0.35, y + h, x + w, y, 4),
   ];
-  return toPath(boilPass(jitter(pts, rand, 1.2 * o.roughness), o), false);
+  return commands(boilPass(jitter(pts, rand, 1.2 * o.roughness), o), false);
 }
 
-export function scribbleFill(x: number, y: number, w: number, h: number, o: RoughOptions): string {
+export function scribbleFill(x: number, y: number, w: number, h: number, o: RoughOptions): Stroke {
   const rand = mulberry32(o.seed);
   const gap = 6;
   const pts: Pt[] = [];
@@ -153,14 +192,14 @@ export function scribbleFill(x: number, y: number, w: number, h: number, o: Roug
     pts.push(...(flip ? [b, a] : [a, b]));
     flip = !flip;
   }
-  if (pts.length < 2) return "";
-  return toPath(boilPass(jitter(pts, rand, 1.2 * o.roughness), o), false);
+  if (pts.length < 2) return [];
+  return commands(boilPass(jitter(pts, rand, 1.2 * o.roughness), o), false);
 }
 
 export function variants(
-  gen: (o: RoughOptions) => string,
+  gen: (o: RoughOptions) => Stroke,
   o: RoughOptions,
   n = 3,
-): string[] {
+): Stroke[] {
   return Array.from({ length: n }, (_, i) => gen({ ...o, boilSeed: o.seed + (i + 1) * 7919 }));
 }

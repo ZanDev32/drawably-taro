@@ -1,4 +1,8 @@
 node_modules
 dist
 out
+.temp
 .DS_Store
+demo/dist
+demo/.temp
+demo/.swc

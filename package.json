@@ -1,75 +1,64 @@
 {
-  "name": "drawably",
-  "version": "0.4.2",
-  "description": "Hand-drawn UI controls. Every render a fresh pen sketch, boiling like a doodle.",
+  "name": "drawably-taro",
+  "version": "0.1.0",
+  "description": "Hand-drawn UI for Taro. Canvas chrome over real Taro controls, seeded per mount, boiling like a doodle.",
   "license": "MIT",
   "author": "Daniel Belyi",
-  "files": [
-    "dist",
-    "examples",
-    "style.css",
-    "style.css.d.ts",
-    "font/font.css",
-    "font/font.css.d.ts",
-    "font/DrawablyPen.ttf",
-    "README.md",
-    ".github/agent.md",
-    "LICENSE"
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ZanDev32/drawably.git"
+  },
+  "keywords": [
+    "taro",
+    "taro-react",
+    "weapp",
+    "miniprogram",
+    "hand-drawn",
+    "sketch",
+    "canvas",
+    "ui"
   ],
   "type": "module",
   "sideEffects": [
-    "./style.css",
-    "./font/font.css"
+    "./style.css"
   ],
+  "files": [
+    "dist",
+    "style.css",
+    "assets",
+    ".github/agent.md",
+    "README.md",
+    "LICENSE"
+  ],
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     },
-    "./react": {
-      "types": "./dist/react.d.ts",
-      "import": "./dist/react.js"
-    },
-    "./style.css": {
-      "types": "./style.css.d.ts",
-      "default": "./style.css"
-    },
-    "./font.css": {
-      "types": "./font/font.css.d.ts",
-      "default": "./font/font.css"
-    },
-    "./agent.md": "./.github/agent.md"
+    "./style.css": "./style.css",
+    "./assets/DrawablyPen.ttf": "./assets/DrawablyPen.ttf",
+    "./package.json": "./package.json"
   },
   "scripts": {
-    "prepublishOnly": "npm run build",
-    "build": "tsc -p tsconfig.json",
-    "check": "tsc -p tsconfig.json --noEmit && tsc -p font",
-    "pack:check": "npm pack --dry-run",
-    "test": "vitest run",
-    "video": "remotion studio remotion/index.ts",
-    "video:render": "remotion render remotion/index.ts DrawablyPromo out/drawably-promo.mp4",
-    "video:render:form": "remotion render remotion/index.ts DrawablyForm out/drawably-form.mp4",
-    "video:render:line": "remotion render remotion/index.ts DrawablyLine out/drawably-line.mp4",
-    "video:render:anatomy": "remotion render remotion/index.ts DrawablyAnatomy out/drawably-anatomy.mp4"
-  },
-  "devDependencies": {
-    "@remotion/cli": "4.0.519",
-    "@types/react": "^19.2.18",
-    "@types/react-dom": "^19.2.4",
-    "happy-dom": "^20.11.2",
-    "react": "^19.2.8",
-    "react-dom": "^19.2.8",
-    "remotion": "4.0.519",
-    "typescript": "^7.0.2",
-    "vitest": "^4.1.10"
+    "build": "tsc -p tsconfig.build.json",
+    "check": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
   },
   "peerDependencies": {
-    "react": ">=18 <20"
+    "@tarojs/components": "^4.0.0",
+    "@tarojs/taro": "^4.0.0",
+    "react": "^18.0.0"
   },
-  "peerDependenciesMeta": {
-    "react": {
-      "optional": true
-    }
+  "devDependencies": {
+    "@tarojs/components": "4.3.3",
+    "@tarojs/taro": "4.3.3",
+    "@types/react": "^18.3.12",
+    "react": "^18.3.1",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
   }
 }

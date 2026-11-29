@@ -1,0 +1,73 @@
+page {
+  background: #e3e3e1;
+  color: #18181b;
+  font-family: Inter, system-ui, sans-serif;
+}
+
+.page {
+  padding: 24px;
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.section {
+  margin-bottom: 28px;
+}
+
+.h {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #474645;
+  margin-bottom: 10px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.muted {
+  color: #474645;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tooltipWrap {
+  position: relative;
+  padding: 48px 0 0 40px;
+}
+
+.arrowWrap {
+  position: relative;
+  height: 120px;
+}
+
+.arrowEnd {
+  position: absolute;
+}
+
+.arrowFrom {
+  left: 8px;
+  top: 8px;
+}
+
+.arrowTo {
+  right: 8px;
+  bottom: 8px;
+}

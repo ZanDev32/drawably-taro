@@ -1,94 +1,88 @@
-# drawably — contributor spec
+# drawably-taro: contributor spec
 
-Read this before touching anything. `.github/agent.md` is the *consumer* doc
-(ships in the npm package); this file is for working on the library itself.
-`PLAN.md` holds the staged roadmap.
+Taro 4 + React 18 port of [drawably](https://github.com/danielwh2/drawably).
+Read this before changing anything. `README.md` is the consumer contract;
+`.github/agent.md` is its short form.
 
 ## What this is
 
-Zero-dependency hand-drawn UI. Real HTML controls stay in the DOM and do all
-the work; the library draws boiling SVG chrome over them. Every mount is a
-fresh pen sketch from seeded randomness.
+Hand-drawn UI where real Taro controls do the work and a 2D canvas draws the
+pen chrome behind them. Same geometry, seeds, boil cycle and palette as the
+original. The renderer is the only thing that changed: mini programs have no
+DOM, no SVG, no `getClientRects`, no `ResizeObserver`.
 
-## Invariants — never break these
+## Invariants: never break these
 
-- **Zero runtime dependencies.** Not one. React is an optional peer behind the
-  `drawably/react` subpath only.
-- **Real elements, fake chrome.** The native `button`/`input`/`select` handles
-  focus, keyboard, forms, and screen readers. The SVG is decoration:
-  absolutely positioned, `pointer-events: none`, `aria-hidden` by virtue of
-  being chrome. Never reimplement native behaviour.
-- **Determinism.** Same seed, same sketch. All randomness goes through
-  `mulberry32`. No `Math.random()` outside `randomSeed()`.
-- **Boil is CSS, not JS.** Three pre-generated path frames swapped by
-  `step-end` keyframes on a shared 1200 ms cycle. No JS animation loops, no
-  rAF.
-- **Reduced motion.** Every animation has a `prefers-reduced-motion`
-  counterpart. Boil freezes on frame 0 (`data-i="0"`), hover re-sketch is
-  skipped.
-- **The handle contract.** Every attacher is `drawablyX(el, opts)`, throws on
-  a missing element (and missing inner `<input>` where one is required), and
-  returns `{ resketch(seed?), destroy() }`. Stateful controls add to the
-  handle (`setState` on buttons); they never change its base shape.
-- **Theming is custom properties only.** `--drawably-stroke/-fill/-paper/
-  -width/-ink/-error/-success`. Consumers never restyle SVG paths directly,
-  so path markup and class names are API — change them deliberately.
-- **No layout shift.** The SVG overlays the element's own box. A control's
-  size comes from the element, never from the sketch.
-- **The font is opt-in.** Nothing loads Drawably Pen unless the consumer
-  imports `drawably/font.css`; docs describe it, never recommend it.
-  Rebuild it with `node --experimental-strip-types font/build.ts` after
-  touching `font/` (it reads `dist/`, so `npm run build` first).
+- **Canvas is chrome, Taro is the control.** The sketch is an absolutely
+  positioned canvas painted before the content wrapper. It never receives a
+  tap and never contributes layout. `Input`, `Textarea` and `Picker` stay real
+  Taro components. Checkbox, radio and toggle are `View`s because mini program
+  checkboxes cannot be restyled, but they keep `role` and `aria-*`.
+- **Zero runtime dependencies.** React, `@tarojs/taro` and
+  `@tarojs/components` are peers. Nothing else.
+- **Determinism.** Same seed, same stroke. All randomness goes through
+  `mulberry32`; `Math.random()` exists only in `randomSeed()`.
+- **Boil is CSS, not JS.** Three frames are generated once, one canvas each,
+  and a single `step-end` keyframe clock swaps their opacity. No rAF, no
+  interval, no redraw per frame. `boil: 0` renders one canvas.
+- **Reduced motion.** The CSS media query freezes the clock on frame 0 and
+  drops transitions.
+- **No DOM outside H5.** `document`, `window` and `HTMLCanvasElement` may only
+  appear behind `typeof ... !== "undefined"` guards. Mini program builds must
+  bundle and run with no DOM globals.
+- **One measure path.** `Chrome` measures its host with a `SelectorQuery`
+  bounding rect after every render (setState is a no-op when the size is
+  unchanged) and acquires canvas nodes with one batched `fields({ node: true })`
+  query, retrying until Taro has mounted them.
+- **Theme is values, not variables.** A canvas cannot read CSS custom
+  properties. `DrawablyProvider` and per-component options resolve to concrete
+  colours before drawing. `style.css` only handles layout and motion.
+- **No layout shift.** Every control's size comes from its content. The
+  canvas is drawn over the measured box plus `PAD` on each side.
+- **The handle contract.** Every component takes `seed` and exposes
+  `ref.resketch(seed?)`; buttons also expose `setState`. Composites group their
+  strokes under one base seed so a single seed reproduces the piece.
 
 ## Architecture
 
 | File | Owns |
 | --- | --- |
-| `src/rough.ts` | geometry: point sampling, jitter, `roughRoundedRect`, `roughCircle`, `roughEllipse`, `roughLine`, `roughArrow`, `roughCheckmark`, `scribbleFill`, `variants`; `sampleLine`/`ellipsePoints`/`jitter` are module exports for the font build, not public API |
 | `src/prng.ts` | `mulberry32`, `randomSeed` |
-| `src/controls.ts` | attachers: layer definitions per control, mount/teardown, state machine |
-| `src/react.ts` | thin client-only wrappers; native props pass through, sketch options are top-level props |
-| `src/index.ts` | public exports |
-| `style.css` | host/svg positioning, boil keyframes, state colours, reduced-motion |
-| `font/` | Drawably Pen: `glyphs.ts` skeletons, `stroke.ts` pen → outline, `ttf.ts` TrueType writer, `build.ts` → `DrawablyPen.ttf`, `preview.ts` glyph sheet. Node stdlib only. Ships as the opt-in `drawably/font.css`; `style.css` never loads it |
+| `src/rough.ts` | point sampling, jitter, stroke commands, every generator; `toPath` and `tracePath` serialize/replay the same commands |
+| `src/sketch.ts` | layer/paint types, `buildFrames`, `paintFrame`, `PAD`, frame constants |
+| `src/layers.ts` | per-control layer definitions, the only place colours and stroke widths are attached |
+| `src/arrow.ts` | anchor-to-anchor geometry, free of Taro APIs |
+| `src/chrome.tsx` | measurement, canvas node acquisition, three-frame stack, content wrapper |
+| `src/provider.tsx` | theme context |
+| `src/components/*` | Taro components; no drawing logic beyond resolving options |
+| `style.css` | host/content layout, frame keyframes, reduced motion |
+| `demo/` | Taro 4 app used to verify H5 visually and to compile for weapp |
 
-New shape generators go in `rough.ts`. New controls are layer definitions in
-`controls.ts` reusing existing generators — write a new generator only when no
-composition of existing ones works.
+`dist/` is built by `bun run build` (`tsc`); the demo consumes it through a
+`file:` dependency.
 
-## Adding a component (definition of done)
+## Adding a component
 
-1. Attacher in `controls.ts` following the handle contract.
-2. React wrapper in `react.ts`.
-3. Vitest cases in `tests/` (mirror the existing per-module files): throws on
-   bad element, determinism with a fixed seed, destroy removes the SVG and
-   listeners.
-4. Docs: `.github/agent.md` and `README.md` in the same commit.
-5. Demo added to `examples/index.html`.
-6. `npm run check` and `npm test` pass.
+1. Layer factory in `src/layers.ts`, reusing existing generators. New geometry
+   goes in `src/rough.ts` and returns stroke commands.
+2. Component in `src/components/`, using `Chrome`, `useSketchSeed` and
+   `useResolved`. Pass memoised `layers`; `Chrome` measures again whenever the
+   identity changes.
+3. Vitest case for geometry or state-dependent layers, in `tests/`.
+4. Demo entry in `demo/src/pages/index/index.tsx`.
+5. Export from `src/index.ts`, document in `README.md` and
+   `.github/agent.md`.
+6. `bunx tsc -p tsconfig.json --noEmit`, `bunx vitest run`, `bun run build`,
+   then `cd demo && bun run build:h5` and look at the page.
 
-## Brand
+## Platform notes
 
-Pen `#2724d1` on paper `#e3e3e1`. Error `#d12724` is the pen with its hex
-pairs rotated; success `#188a42`. Ink ramp `#18181b` / `#474645` / `#a1a1aa`.
-Inter for UI, Geist Mono for meta. Pen blue belongs to strokes, never
-surfaces. The logo is generated by this library's own stroke code (seed 42,
-roughness 0.55) — see the site repo.
-
-## The site
-
-`~/developer/portfolio-work/scrawl-site` is the landing page. It depends on
-the published `drawably` from npm and is part of every release, not a
-follow-up: after changing the library, bump, publish, then bump the site's
-`package.json` dependency, `npm install`, and put the new components on the
-page. A stage isn't done while the site shows the previous one.
-
-## Conventions
-
-- No magic numbers: a value used twice gets a name; a tuned constant gets a
-  comment saying what it was tuned against.
-- Comments state constraints the code can't show, never what the next line
-  does.
-- Prefer deleting to adding. No speculative options, no config for values
-  that never change.
-- Keep the README's size claim honest — re-check it whenever a stage lands.
+- `Chrome` requires the 2D canvas API (`type="2d"`), available in WeChat base
+  library 2.9.0 and newer. Below that, content renders without chrome.
+- H5 needs a small DOM fallback because some Taro versions return the canvas
+  wrapper instead of the node from `fields({ node: true })`. It is guarded and
+  lives in `chrome.tsx`.
+- Arrows are a fixed overlay in viewport coordinates. H5 re-measures on scroll;
+  mini programs only on resize, so arrows belong outside scrolling regions.
+- Inline decorations get one box per phrase. There is no per-line
+  `getClientRects` equivalent to reproduce the original wrapping behaviour.

@@ -1,224 +1,218 @@
-# drawably
+# drawably-taro
 
-Hand-drawn UI controls. Every mount generates a fresh pen sketch from seeded
-randomness, and the stroke boils like an animated doodle. Zero dependencies,
-~9 KB of JS gzipped (React wrappers add under 1 KB) and a 3 KB stylesheet. An
-optional pen font is a separate 31 KB.
+Hand-drawn UI for Taro 4 with React 18. A port of
+[drawably](https://github.com/danielwh2/drawably): the same seeded pen sketches,
+the same controls, drawn on a 2D canvas instead of SVG so they work where a
+DOM does not exist.
+
+Every mount draws a fresh sketch from seeded randomness. The stroke boils in
+three prefab frames. Nothing in the library needs a browser-specific API.
 
 ![Buttons, checkbox, radio and toggle drawn in a boiling pen stroke](assets/demo.svg)
+
+## Why canvas and not SVG
+
+Taro mini program targets render to a WebView without a usable DOM: no
+`document`, no SVG elements, no `getClientRects`, no `ResizeObserver`. The
+original library depends on all four. The port keeps the geometry, the seeds,
+the boil cycle and the visual language, and replaces the renderer:
+
+| Original | This port |
+| --- | --- |
+| `<button>`, `<input>`, `<select>` | Taro `View`, `Input`, `Picker` |
+| SVG paths injected under the control | `Canvas` layers injected under the content |
+| `style.css` keyframes swapping path opacity | same keyframes swapping three canvas layers |
+| `offsetWidth` / `getClientRects` | `SelectorQuery` bounding rect |
+| attach functions returning a handle | React components, `seed` prop, `ref.resketch()` |
+
+The port is not a drop-in replacement for `drawably`. Component names match,
+but a few DOM-only concepts have Taro shapes: select takes `options`, list
+takes children, arrow takes element ids.
 
 ## Install
 
 ```sh
-npm i drawably
+bun add drawably-taro
+```
+
+Taro 4 and React 18 are peers. Import the stylesheet once, in `app.ts`:
+
+```ts
+import "drawably-taro/style.css";
 ```
 
 ## Quick start
 
-```js
-import { drawablyButton } from "drawably";
-import "drawably/style.css";
+```tsx
+import { DrawablyButton, DrawablyCard } from "drawably-taro";
 
-drawablyButton(document.querySelector("#done"), { variant: "solid" });
-```
-
-React:
-
-```jsx
-import { DrawablyButton } from "drawably/react";
-import "drawably/style.css";
-
-<DrawablyButton variant="solid" onClick={submit}>Done</DrawablyButton>
-```
-
-Each attach call returns a sketch handle:
-
-```js
-const sketch = drawablyButton(el);
-sketch.resketch();     // redraw with a new random seed
-sketch.resketch(42);   // redraw with a specific seed
-sketch.destroy();      // remove the SVG and all listeners
-```
-
-## Buttons
-
-Three variants: `outline` (default), `solid`, `scribble`. Buttons also carry a
-state machine for async work:
-
-![The four button states: idle, loading, error, success](assets/states.svg)
-
-```js
-const button = drawablyButton(el);
-button.setState("loading");  // dims the button, boils faster
-button.setState("error");    // redraws in red
-button.setState("success");  // redraws in green
-button.setState("idle");
-```
-
-In React, pass the `state` prop; the sketch stays put and only the state
-changes:
-
-```jsx
-<DrawablyButton state={saving ? "loading" : "idle"}>Save</DrawablyButton>
-```
-
-Override the state colours with `--drawably-error` and `--drawably-success`.
-For secondary or destructive actions, set `tone: "neutral"` (warm grey) or
-`tone: "danger"` (red).
-
-## Controls
-
-| Function | Element it expects |
-| --- | --- |
-| `drawablyButton(el, opts)` | a `<button>` |
-| `drawablyCheckbox(el, opts)` | wrapper containing `<input type="checkbox">` |
-| `drawablyRadio(el, opts)` | wrapper containing `<input type="radio">` |
-| `drawablyToggle(el, opts)` | wrapper containing `<input type="checkbox">` |
-| `drawablyInput(el, opts)` | wrapper containing an `<input>` |
-| `drawablyTextarea(el, opts)` | wrapper containing a `<textarea>` |
-| `drawablySelect(el, opts)` | wrapper containing a `<select>` |
-| `drawablyDivider(el, opts)` | an `<hr>` or div |
-| `drawablyCard(el, opts)` | any block element |
-| `drawablyBadge(el, opts)` | any inline element |
-| `drawablyList(el, opts)` | a `<ul>` or `<ol>`; each `<li>` gets a sketched marker |
-
-Badges take `variant: "outline" | "scribble"`; lists take
-`marker: "dash" | "check"`. Selects reserve the widest option's width so
-picking never shifts layout; in Chromium the options list gets a sketched
-frame and pen check (`appearance: base-select`), Safari and Firefox keep the
-OS popup.
-
-The real inputs stay in the DOM, so keyboard, forms, labels and screen readers
-all work as usual. The sketch is an `aria-hidden` SVG layered underneath.
-
-Every control has a React counterpart in `drawably/react`: `DrawablyButton`,
-`DrawablyCheckbox`, `DrawablyRadio`, `DrawablyToggle`, `DrawablyInput`,
-`DrawablyTextarea`, `DrawablySelect`, `DrawablyDivider`, `DrawablyCard`,
-`DrawablyBadge`, `DrawablyList`.
-
-## Text decoration
-
-Annotate copy the way you would with a pen. Each attaches to an inline element
-and leaves its layout alone; use them on a word or a short phrase.
-
-| Function | Draws |
-| --- | --- |
-| `drawablyUnderline(el, opts)` | a rough line under the text, re-sketched on hover |
-| `drawablyHighlight(el, opts)` | a marker wash behind the text |
-| `drawablyCircle(el, opts)` | a hand-drawn ellipse looping around the text |
-| `drawablyArrow(from, to, opts)` | an arrow from one element to another |
-
-```jsx
-import { DrawablyUnderline, DrawablyHighlight, DrawablyCircle, DrawablyArrow } from "drawably/react";
-
-<p>
-  <DrawablyUnderline>Hand-drawn</DrawablyUnderline> UI, a{" "}
-  <DrawablyHighlight>fresh sketch</DrawablyHighlight> on{" "}
-  <DrawablyCircle>every mount</DrawablyCircle>.
-</p>
-<DrawablyArrow from={noteRef} to={buttonRef} />
-```
-
-A decoration that wraps onto several lines gets one drawing per line. The
-arrow's SVG is appended to `<body>` in document coordinates and redraws on
-resize. Anchors inside a scrolling container will drift as it scrolls.
-
-## Composites
-
-Pieces built from the controls above. One `seed` reproduces every stroke in
-the piece; `destroy()` tears them all down.
-
-| Function | Markup | Draws |
-| --- | --- | --- |
-| `drawablyChip(el, opts)` | `<label><span><input type="checkbox"></span> text</label>` | badge around the chip, sketched box on the input's wrapper |
-| `drawablyTabs(el, opts)` | children are the tabs | underline on the active tab; `active` index or `aria-selected="true"`; `setActive(i)` |
-| `drawablyTooltip(tip, target, opts)` | two elements | card around the tip, arrow to the target |
-| `drawablyAlert(el, opts)` | optional `[data-tag]` child | card around the alert, badge on the tag |
-| `drawablySteps(el, opts)` | `<ol>` | check-marked list |
-| `drawablyKbd(el, opts)` | `<kbd>` | badge with a steadier hand |
-| `drawablyQuote(el, opts)` | first element child, optional `<footer>` | highlight on the line, divider on the footer |
-| `drawablyPager(el, opts)` | child `<button>`s | outlined pages, solid current; `active` index or `aria-current`; `setPage(i)` |
-
-```jsx
-import { DrawablyChip, DrawablyTabs, DrawablyTooltip, DrawablyAlert, DrawablySteps, DrawablyKbd, DrawablyQuote, DrawablyPager } from "drawably/react";
-
-<DrawablyChip defaultChecked>pen</DrawablyChip>
-<DrawablyTabs active={tab}><span>a</span><span>b</span></DrawablyTabs>
-<DrawablyTooltip to={buttonRef}>undo</DrawablyTooltip>
-<DrawablyAlert><span data-tag>new</span> Import from Attio lands Friday</DrawablyAlert>
-<DrawablySteps><li>record</li><li>label</li></DrawablySteps>
-<DrawablyKbd>⌘K</DrawablyKbd>
-<DrawablyQuote><span>less, but better</span><footer>Rams</footer></DrawablyQuote>
-<DrawablyPager active={page}><button>‹</button><button>1</button><button>›</button></DrawablyPager>
-```
-
-## Options
-
-All controls take the same base options:
-
-| Option | Default | What it does |
-| --- | --- | --- |
-| `seed` | random | Omit for a unique sketch per mount, pass a number for a reproducible one |
-| `roughness` | `1` | Wobble of the base sketch |
-| `boil` | `0.3` | Px of frame-to-frame flicker; `0` renders one static path |
-| `stroke`, `fill`, `paper` | pen blue / white | Colours, set as `--drawably-*` custom properties |
-| `width` | `2` | Stroke width in px |
-
-The colours are plain CSS custom properties, so a theme can set them once:
-
-```css
-:root {
-  --drawably-stroke: #1a1a1a;
-  --drawably-fill: #1a1a1a;
+export default function Page() {
+  return (
+    <DrawablyCard>
+      <DrawablyButton variant="solid" onClick={submit}>Done</DrawablyButton>
+    </DrawablyCard>
+  );
 }
 ```
 
+Every component returns a sketch handle through `ref`:
+
+```tsx
+const button = useRef<ButtonHandle>(null);
+button.current?.resketch();      // redraw with a new random seed
+button.current?.resketch(42);    // redraw with a specific seed
+```
+
+`seed` as a prop is the reproducible path: same seed, same sketch.
+
+## Components
+
+| Component | Renders | Notes |
+| --- | --- | --- |
+| `DrawablyButton` | button | `variant`: `outline` (default), `solid`, `scribble`; `state`: `idle`, `loading`, `error`, `success`; `tone`: `neutral`, `danger` |
+| `DrawablyCard` | container | |
+| `DrawablyDivider` | horizontal rule | |
+| `DrawablyBadge` | inline tag | `variant`: `outline` (default), `scribble` |
+| `DrawablyInput` | text input | Taro `Input` props pass through; `onValueChange(text)` is the value-only shortcut |
+| `DrawablyTextarea` | textarea | Taro `Textarea` props pass through; `onValueChange(text)` is the value-only shortcut |
+| `DrawablyCheckbox` | checkbox | `checked`, `defaultChecked`, `onChange` |
+| `DrawablyRadio` | radio | group them yourself with `checked` |
+| `DrawablyToggle` | switch | `role="switch"` |
+| `DrawablySelect` | picker | `options: string[]`, `value` index, `onChange(index, label)` |
+| `DrawablyList` | rows with one marker each | children are rows; `marker`: `dash` (default), `check` |
+| `DrawablyUnderline` | inline text | one box per phrase, not per wrapped line |
+| `DrawablyHighlight` | inline text | marker wash behind the text |
+| `DrawablyCircle` | inline text | ellipse loop around the text |
+| `DrawablyArrow` | annotation | `from`, `to` are element ids |
+| `DrawablyChip` | check chip | |
+| `DrawablyTabs` | tab row | `items`, `active`, `onChange(index)` |
+| `DrawablyTooltip` | tip with arrow | `to` is the target element id |
+| `DrawablyAlert` | alert | `tag` renders a sketched badge |
+| `DrawablySteps` | checked list | |
+| `DrawablyKbd` | key cap | steadier hand |
+| `DrawablyQuote` | quote | `footer` gets a divider |
+| `DrawablyPager` | page buttons | children are pages; `active`, `onChange(index)` |
+
+The real Taro field stays in the tree, so text entry, placeholders, keyboard
+and the picker are the platform's own. The sketch is a canvas behind the
+content, painted before it in the stacking order, so it never takes a tap.
+
+Controls start at a 16px font size so Taro's 40px H5 rem base does not leak
+into buttons and fields. Override it with `className` or `style` when your app
+sets its own type scale.
+
+## Options
+
+All components take the same base options:
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `seed` | random | Omit for a unique sketch per mount; pass a number for a reproducible one |
+| `roughness` | `1` | Wobble of the base sketch |
+| `boil` | `0.3` | Px of frame-to-frame flicker; `0` renders one static sketch |
+| `stroke`, `fill`, `paper` | pen blue / pen blue / white | Colours |
+| `width` | `2` | Stroke width in px |
+
+Colours are values, not CSS custom properties: a canvas cannot read them.
+Set them per component or once through the provider:
+
+```tsx
+import { DrawablyProvider } from "drawably-taro";
+
+<DrawablyProvider theme={{ stroke: "#1a1a1a", fill: "#1a1a1a", paper: "#f4f4f0" }}>
+  <App />
+</DrawablyProvider>
+```
+
 Type is Inter when the page has it loaded, falling back to `system-ui`. The
-library loads no font unless you opt into the one below.
+library loads no font. The optional pen font is described below.
 
 ## Motion
 
 Strokes boil gently: three frames of the same sketch, micro-wobbled around a
-shared base, cycled by pure CSS at 1200ms. Hover or press re-sketches
-buttons, checkboxes, radios, toggles, underlines and circles; buttons also lift
-on hover and sink on press. `prefers-reduced-motion` freezes everything to a
-single static sketch, including the demo images above.
+shared base, cycled by CSS at 1200ms. `prefers-reduced-motion: reduce` freezes
+the cycle and every transition.
+
+Each control owns three canvas nodes when boiling. For long pages, pass
+`boil={0}` on decorative pieces or on the whole provider theme to keep one
+node per control.
+
+## Server and mini program notes
+
+- The library is client-only by construction: the sketch is measured after
+  layout, so components do not render strokes during SSR.
+- Canvas requires the 2D canvas API (`type="2d"`), available in WeChat base
+  library 2.9.0 and newer. Older clients show the content without chrome.
+- A control's size is measured once, on mount and whenever its sketch
+  options change and on every render, so a label that grows re-measures itself.
+  If layout changes without any render, call `ref.resketch()` to force a new
+  measure.
+- `DrawablyArrow` measures both anchors in viewport coordinates on mount,
+  resize and H5 scroll. Mini programs do not expose page scroll events to a
+  library component, so keep arrows out of scrolling regions there.
+- `DrawablyUnderline`, `DrawablyHighlight` and `DrawablyCircle` get one box
+  for the whole phrase. Text that wraps is decorated as a block, not line by
+  line.
 
 ## Font (optional)
 
-Drawably Pen is the same strokes as a typeface: a–z, A–Z, digits and
-punctuation, built by the library's own pen code (`font/`) into a 31 KB
-TrueType. It is not loaded by `style.css`; nothing in the library needs it.
-If you want labels in the same hand as the chrome:
+Drawably Pen ships in `assets/DrawablyPen.ttf`, the same pen strokes built as
+a typeface. Host the file yourself, then:
 
 ```ts
-import "drawably/font.css";
+import { loadDrawablyFont } from "drawably-taro";
+
+await loadDrawablyFont("https://your-origin/assets/DrawablyPen.ttf");
 ```
 
-```css
-.drawably-button {
-  font-family: "Drawably Pen", Inter, sans-serif;
-}
+Then set `fontFamily: '"Drawably Pen", Inter, sans-serif'` through the
+provider:
+
+```tsx
+<DrawablyProvider theme={{ font: '"Drawably Pen", Inter, sans-serif' }}>
 ```
+
+Nothing loads it automatically, and canvas text is not drawn by the library,
+so the font only affects the labels you render inside the components.
 
 ## Build your own shapes
 
-The rough renderer is exported. Each function returns an SVG path string, and
-`variants` produces the boil frames:
+The renderer is exported. Every generator returns stroke commands, usable on a
+canvas or serialized to an SVG path:
 
-```js
-import { roughRoundedRect, roughLine, roughCircle, variants } from "drawably";
+```ts
+import { roughRoundedRect, variants } from "drawably-taro";
+import { tracePath } from "drawably-taro";
 
 const frames = variants(
   (o) => roughRoundedRect(0, 0, 200, 100, 12, o),
   { seed: 7, roughness: 1, boil: 0.3 },
 );
-// three path strings — render them and cycle opacity
+// three strokes, one per boil frame
+
+ctx.beginPath();
+tracePath(ctx, frames[0]);
+ctx.stroke();
 ```
 
-Also exported: `roughEllipse`, `roughArrow`, `roughCheckmark`, `scribbleFill`,
-and the seeded PRNG `mulberry32` with `randomSeed`.
+Also exported: `roughLine`, `roughCircle`, `roughEllipse`, `roughArrow`,
+`roughCheckmark`, `scribbleFill`, `toPath`, `variants`, `arrowGeometry`,
+`buildFrames`, `paintFrame`, `mulberry32`, `randomSeed`.
+
+## Platform support
+
+| Platform | Status |
+| --- | --- |
+| H5 | Works; verified in the demo |
+| WeChat mini program | Compiles; canvas path needs base library 2.9.0+, run on a device before shipping |
+| Alipay / Swan / QQ / JD | Same component set, untested |
+| React Native | Not supported: Taro RN has no canvas layer |
+
+Custom checkbox, radio and toggle controls are `View`s, not native form
+fields. Mini programs have no form semantics of their own, so the components
+expose `role` and `aria-*` attributes for screen readers; H5 keyboard
+activation is not provided by the library.
 
 ## License
 
-MIT.
+MIT. Original library by Daniel Belyi.
