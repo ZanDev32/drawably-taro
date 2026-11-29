@@ -229,6 +229,22 @@ fields. Mini programs have no form semantics of their own, so the components
 expose `role` and `aria-*` attributes for screen readers; H5 keyboard
 activation is not provided by the library.
 
+## Releasing
+
+The `Publish` workflow runs on a `v*` tag. Set `NPM_TOKEN` under
+Settings -> Secrets and variables -> Actions, bump the version, then:
+
+```sh
+git tag v0.1.1
+git push origin v0.1.1
+```
+
+The workflow installs, typechecks, tests, builds, checks that the tag matches
+`package.json`, verifies the tarball with `npm pack --dry-run`, and publishes
+with `--provenance`. A version that is already on npm is skipped, so re-running
+a tag is safe. `workflow_dispatch` runs the same pipeline as a dry run by
+default.
+
 ## Development
 
 ```sh
