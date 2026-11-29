@@ -1,7 +1,3 @@
-import { roughArrow } from "./rough.js";
-import type { SketchLayer } from "./sketch.js";
-import type { Ink } from "./layers.js";
-
 export interface Rect {
   left: number;
   top: number;
@@ -56,13 +52,4 @@ export function arrowGeometry(a: Rect, b: Rect): ArrowGeometry {
     x2: bx - ux * t1,
     y2: by - uy * t1,
   };
-}
-
-export function arrowLayers(g: ArrowGeometry, ink: Ink): SketchLayer[] {
-  return [
-    {
-      paint: { stroke: ink.stroke, lineWidth: ink.width },
-      gen: (_w, _h, o) => roughArrow(g.x1, g.y1, g.x2, g.y2, o),
-    },
-  ];
 }

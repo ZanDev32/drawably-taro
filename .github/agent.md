@@ -1,7 +1,8 @@
 # drawably-taro
 
 Hand-drawn UI for Taro 4 + React 18. Real Taro controls with a seeded pen
-sketch on a 2D canvas behind them. No DOM or SVG is required at runtime.
+sketch painted as a PNG background behind them. No DOM or SVG is required at
+runtime.
 
 ```
 bun add drawably-taro
@@ -65,8 +66,8 @@ Colours are values because the canvas cannot read CSS custom properties.
 - Inline decorations cover a whole phrase as one box, not one drawing per
   wrapped line.
 - Keep arrows out of scrolling containers on mini programs.
-- `boil={0}` for long static pages: each boiling control owns three canvas
-  nodes.
+- `boil={0}` for long static pages: each boiling control owns one hidden
+  canvas and three background frames.
 - Font is opt-in: `loadDrawablyFont(url)` then set `theme.font`. The library
   never loads it.
 

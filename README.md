@@ -1,9 +1,6 @@
 # drawably-taro
 
-Hand-drawn UI for Taro 4 with React 18. A port of
-[drawably](https://github.com/danielwh2/drawably): the same seeded pen sketches,
-the same controls, drawn on a 2D canvas instead of SVG so they work where a
-DOM does not exist.
+Hand-drawn UI for Taro 4 with React 18. A port of [drawably](https://github.com/danielwh2/drawably): the same seeded pen sketches, the same controls, rasterized on a 2D canvas and shown as PNG backgrounds instead of SVG so they work where a DOM does not exist.
 
 Every mount draws a fresh sketch from seeded randomness. The stroke boils in
 three prefab frames. Nothing in the library needs a browser-specific API.
@@ -20,10 +17,16 @@ the boil cycle and the visual language, and replaces the renderer:
 | Original | This port |
 | --- | --- |
 | `<button>`, `<input>`, `<select>` | Taro `View`, `Input`, `Picker` |
-| SVG paths injected under the control | `Canvas` layers injected under the content |
-| `style.css` keyframes swapping path opacity | same keyframes swapping three canvas layers |
+| SVG paths injected under the control | one hidden canvas paints PNG frames, shown as background images behind the content |
+| `style.css` keyframes swapping path opacity | the same keyframes swapping three background frames |
 | `offsetWidth` / `getClientRects` | `SelectorQuery` bounding rect |
 | attach functions returning a handle | React components, `seed` prop, `ref.resketch()` |
+
+The PNG step is not cosmetic. A WeChat canvas is a native component, and on
+the mini program runtime it composites above webview text: a canvas layered
+under a button hides the label even where its pixels are transparent. The
+canvas is therefore kept offscreen as a rasterizer, and the visible chrome is
+an ordinary background image, which sits behind text everywhere.
 
 The port is not a drop-in replacement for `drawably`. Component names match,
 but a few DOM-only concepts have Taro shapes: select takes `options`, list
@@ -104,8 +107,8 @@ button.current?.resketch(42);    // redraw with a specific seed
 | `DrawablyPager` | page buttons | children are pages; `active`, `onChange(index)` |
 
 The real Taro field stays in the tree, so text entry, placeholders, keyboard
-and the picker are the platform's own. The sketch is a canvas behind the
-content, painted before it in the stacking order, so it never takes a tap.
+and the picker are the platform's own. The sketch is a PNG background painted
+behind the content, so it never takes a tap or covers a label.
 
 Controls start at a 16px font size so Taro's 40px H5 rem base does not leak
 into buttons and fields. Override it with `className` or `style` when your app
@@ -140,26 +143,29 @@ library loads no font. The optional pen font is described below.
 ## Motion
 
 Strokes boil gently: three frames of the same sketch, micro-wobbled around a
-shared base, cycled by CSS at 1200ms. `prefers-reduced-motion: reduce` freezes
-the cycle and every transition.
+shared base, painted once and cycled by CSS opacity at 1200ms.
+`prefers-reduced-motion: reduce` freezes the cycle and every transition.
 
-Each control owns three canvas nodes when boiling. For long pages, pass
-`boil={0}` on decorative pieces or on the whole provider theme to keep one
-node per control.
+Each boiling control owns one hidden canvas and three background frames. It
+paints and encodes the three frames only when its options or size change, not
+per animation step. For long pages, pass `boil={0}` on decorative pieces or on
+the whole provider theme to keep one frame and one canvas.
 
 ## Server and mini program notes
 
 - The library is client-only by construction: the sketch is measured after
   layout, so components do not render strokes during SSR.
-- Canvas requires the 2D canvas API (`type="2d"`), available in WeChat base
-  library 2.9.0 and newer. Older clients show the content without chrome.
+- Canvas requires the 2D canvas API (`type="2d"`) and `toDataURL`, available in
+  WeChat base library 2.9.0 and newer. Older clients show the content without
+  chrome.
 - A control's size is measured once, on mount and whenever its sketch
   options change and on every render, so a label that grows re-measures itself.
   If layout changes without any render, call `ref.resketch()` to force a new
   measure.
-- `DrawablyArrow` measures both anchors in viewport coordinates on mount,
-  resize and H5 scroll. Mini programs do not expose page scroll events to a
-  library component, so keep arrows out of scrolling regions there.
+- `DrawablyArrow` draws plain CSS strokes from anchor ids. It measures both
+  anchors in viewport coordinates on mount, resize and H5 scroll. Mini
+  programs do not expose page scroll events to a library component, so keep
+  arrows out of scrolling regions there.
 - `DrawablyUnderline`, `DrawablyHighlight` and `DrawablyCircle` get one box
   for the whole phrase. Text that wraps is decorated as a block, not line by
   line.
@@ -214,7 +220,7 @@ Also exported: `roughLine`, `roughCircle`, `roughEllipse`, `roughArrow`,
 | Platform | Status |
 | --- | --- |
 | H5 | Works; verified in the demo |
-| WeChat mini program | Compiles; canvas path needs base library 2.9.0+, run on a device before shipping |
+| WeChat mini program | Verified in WeChat DevTools 2.02.2609250, base library 3.5.8; canvas path needs 2.9.0+ |
 | Alipay / Swan / QQ / JD | Same component set, untested |
 | React Native | Not supported: Taro RN has no canvas layer |
 
@@ -235,6 +241,13 @@ bun install
 bun run build:h5      # writes demo/dist; serves the H5 demo
 bun run build:weapp   # writes the mini program bundle
 ```
+
+The demo is a Taro 4 app. It pins one React copy in `config/index.ts` because
+the library is linked with `link:..`; without that alias the mini program chunk
+split can load a second React and hooks fail with a null dispatcher. Replace
+`appid` in `demo/project.config.json` with one you own before opening the
+project in WeChat DevTools; 2.x rejects `touristappid`.
+
 
 ## License
 

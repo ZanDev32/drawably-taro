@@ -8,8 +8,9 @@ import {
   useState,
 } from "react";
 import Taro from "@tarojs/taro";
+import { View } from "@tarojs/components";
 import { Chrome } from "../chrome.js";
-import { arrowGeometry, type ArrowGeometry, arrowLayers, type Rect } from "../arrow.js";
+import { arrowGeometry, type ArrowGeometry, type Rect } from "../arrow.js";
 import { circleLayers, highlightLayers, type Ink, underlineLayers } from "../layers.js";
 import type { DrawablyOptions } from "../theme.js";
 import { cx, hostStyle, type SketchHandle, useResolved, useSketchSeed } from "./common.js";
@@ -102,13 +103,25 @@ export const DrawablyArrow = forwardRef<SketchHandle, DrawablyArrowProps>(functi
       .exec((res) => {
         const a = rectOf(res?.[0]);
         const b = rectOf(res?.[1]);
-        setGeometry(a && b ? arrowGeometry(a, b) : null);
+        if (a && b) setGeometry(arrowGeometry(a, b));
       });
   }, [from, to]);
 
   useEffect(() => {
-    const timer = setTimeout(measure, 0);
-    return () => clearTimeout(timer);
+    // anchors below the fold are not laid out on the first query
+    let alive = true;
+    let tries = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const attempt = () => {
+      if (!alive) return;
+      measure();
+      if (tries++ < 20) timer = setTimeout(attempt, 100);
+    };
+    attempt();
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
   }, [measure, seed, roughness, boil]);
 
   useEffect(() => {
@@ -124,13 +137,43 @@ export const DrawablyArrow = forwardRef<SketchHandle, DrawablyArrowProps>(functi
 
   useImperativeHandle(ref, () => ({ resketch }), [resketch]);
 
-  const ink = useMemo<Ink>(() => ({ stroke: r.stroke, fill: r.fill, width: r.width }), [r.stroke, r.fill, r.width]);
-  const layers = useMemo(() => (geometry ? arrowLayers(geometry, ink) : []), [geometry, ink]);
-
   if (!geometry) return null;
 
+  // A mini program canvas composites above webview text, and an arrow has no
+  // text to protect, so the annotation is drawn as positioned CSS strokes.
+  // Two slightly offset shafts keep the doubled-pen look.
+  const dx = geometry.x2 - geometry.x1;
+  const dy = geometry.y2 - geometry.y1;
+  const length = Math.hypot(dx, dy) || 1;
+  const angle = Math.atan2(dy, dx);
+  const thickness = r.width;
+  const head = 12;
+  const headAngle = Math.PI / 6;
+  const jitter = ((seed % 5) - 2) * 0.0015;
+
+  const line = (x: number, y: number, len: number, a: number, thickness: number, opacity: number) => (
+    <View
+      style={{
+        position: "absolute",
+        left: `${x}px`,
+        top: `${y - thickness / 2}px`,
+        width: `${len}px`,
+        height: `${thickness}px`,
+        borderRadius: `${thickness}px`,
+        background: r.stroke,
+        opacity,
+        transformOrigin: "0 50%",
+        transform: `rotate(${a + jitter}rad)`,
+      }}
+    />
+  );
+
+  const off = 0.7;
+  const nx = Math.sin(angle) * off;
+  const ny = -Math.cos(angle) * off;
+
   return (
-    <Chrome
+    <View
       ariaHidden
       className={cx("drawably-arrow", className)}
       style={{
@@ -142,10 +185,11 @@ export const DrawablyArrow = forwardRef<SketchHandle, DrawablyArrowProps>(functi
         zIndex: 1,
         ...style,
       }}
-      layers={layers}
-      seed={r.seed}
-      roughness={r.roughness}
-      boil={r.boil}
-    />
+    >
+      {line(geometry.x1 + nx, geometry.y1 + ny, length, angle, thickness, 1)}
+      {line(geometry.x1 - nx, geometry.y1 - ny, length, angle, thickness, 0.75)}
+      {line(geometry.x2, geometry.y2, head, angle + Math.PI - headAngle, thickness, 1)}
+      {line(geometry.x2, geometry.y2, head, angle + Math.PI + headAngle, thickness, 1)}
+    </View>
   );
 });

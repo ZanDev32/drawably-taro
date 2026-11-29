@@ -38,7 +38,9 @@ export function buttonLayers(variant: ButtonVariant, ink: Ink): SketchLayer[] {
   if (variant === "solid") layers.push(filledLayer(8, ink));
   if (variant === "scribble")
     layers.push({
-      paint: { stroke: ink.stroke, lineWidth: 1.5 },
+      // the hatch would sit on top of the label in the same pen colour; a
+      // half-opacity wash keeps the scribble and the word readable
+      paint: { stroke: ink.stroke, lineWidth: 1.5, opacity: 0.5 },
       gen: (w, h, o) => scribbleFill(INSET + 2, INSET + 2, w - 2 * INSET - 4, h - 2 * INSET - 4, o),
     });
   layers.push(outlineLayer(8, ink));
@@ -64,7 +66,7 @@ export function badgeLayers(variant: BadgeVariant, ink: Ink): SketchLayer[] {
   const layers: SketchLayer[] = [];
   if (variant === "scribble")
     layers.push({
-      paint: { stroke: ink.stroke, lineWidth: 1.5 },
+      paint: { stroke: ink.stroke, lineWidth: 1.5, opacity: 0.5 },
       gen: (w, h, o) => scribbleFill(INSET + 1, INSET + 1, w - 2 * INSET - 2, h - 2 * INSET - 2, o),
     });
   layers.push(outlineLayer(2, ink));

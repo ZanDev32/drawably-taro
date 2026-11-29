@@ -56,7 +56,7 @@ export type {
 export type { SketchHandle } from "./components/common.js";
 export { arrowGeometry } from "./arrow.js";
 export type { ArrowGeometry, Rect } from "./arrow.js";
-export { buildFrames, FRAME_MS, frameCount, PAD, paintFrame } from "./sketch.js";
+export { buildFrames, frameCount, PAD, paintFrame } from "./sketch.js";
 export type { CanvasSink, DrawOp, Paint, SketchLayer } from "./sketch.js";
 export {
   ellipsePoints,

@@ -40,8 +40,6 @@ export interface CanvasSink extends PathSink {
   globalCompositeOperation?: string;
 }
 
-export const FRAME_MS = 1200;
-
 export function frameCount(boil: number): number {
   return boil > 0 ? 3 : 1;
 }

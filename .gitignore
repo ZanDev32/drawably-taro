@@ -6,3 +6,5 @@ out
 demo/dist
 demo/.temp
 demo/.swc
+demo/screenshots
+demo/project.private.config.json

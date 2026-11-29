@@ -11,7 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { buildFrames, type CanvasSink, PAD, paintFrame, type SketchLayer } from "./sketch.js";
+import { buildFrames, type CanvasSink, frameCount, PAD, paintFrame, type SketchLayer } from "./sketch.js";
 import { nextId } from "./ids.js";
 
 export interface ChromeHandle {
@@ -37,6 +37,7 @@ interface CanvasNode {
   width: number;
   height: number;
   getContext(type: "2d"): CanvasSink | null;
+  toDataURL?(type?: string): string;
 }
 
 function pixelRatio(): number {
@@ -55,8 +56,8 @@ function asCanvasNode(value: unknown): CanvasNode | null {
   return value as CanvasNode;
 }
 
-// H5 puts the real <canvas> inside Taro's custom element; the query returns
-// the wrapper on some versions, so unwrap it before giving up
+// H5 puts the real <canvas> inside Taro's custom element; some versions
+// return the wrapper, so unwrap it before giving up
 function h5Canvas(id: string): CanvasNode | null {
   if (typeof document === "undefined") return null;
   const host = document.getElementById(id);
@@ -72,10 +73,15 @@ export const Chrome = forwardRef<ChromeHandle, ChromeProps>(function Chrome(prop
   const autoId = useRef<string>();
   if (!autoId.current) autoId.current = nextId("drawably");
   const hostId = id ?? autoId.current;
-  const frames = boil > 0 ? 3 : 1;
+  const canvasId = `${hostId}-paint`;
+  const frameTotal = frameCount(boil);
 
   const [box, setBox] = useState<Box | null>(null);
-  const [nodes, setNodes] = useState<CanvasNode[]>([]);
+  const [node, setNode] = useState<CanvasNode | null>(null);
+  // A mini program canvas is a native component that composites above webview
+  // text, so the visible chrome is a PNG background painted behind the
+  // content. The canvas only exists to produce those images.
+  const [frameUrls, setFrameUrls] = useState<string[]>([]);
 
   const measure = useCallback(() => {
     Taro.createSelectorQuery()
@@ -115,25 +121,20 @@ export const Chrome = forwardRef<ChromeHandle, ChromeProps>(function Chrome(prop
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     const acquire = () => {
-      const query = Taro.createSelectorQuery();
-      for (let f = 0; f < frames; f++) {
-        query.select(`#${hostId}-frame-${f}`).fields({ node: true, size: true });
-      }
-      query.exec((res) => {
-        if (!alive) return;
-        const resolved = Array.from({ length: frames }, (_, f) => {
-          const entry = res?.[f];
-          const node =
-            entry && typeof entry === "object" && "node" in entry ? entry.node : undefined;
-          // older H5 builds return size but no node; fall back to the DOM
-          return asCanvasNode(node) ?? h5Canvas(`${hostId}-frame-${f}`);
+      Taro.createSelectorQuery()
+        .select(`#${canvasId}`)
+        .fields({ node: true, size: true })
+        .exec((res) => {
+          if (!alive) return;
+          const entry = res?.[0];
+          const found =
+            entry && typeof entry === "object" && "node" in entry
+              ? asCanvasNode(entry.node)
+              : null;
+          const resolved = found ?? h5Canvas(canvasId);
+          if (resolved) setNode(resolved);
+          else if (attempts++ < 40) timer = setTimeout(acquire, 50);
         });
-        if (resolved.every((node) => node !== null)) {
-          setNodes(resolved.filter((node): node is CanvasNode => node !== null));
-        } else if (attempts++ < 40) {
-          timer = setTimeout(acquire, 50);
-        }
-      });
     };
 
     acquire();
@@ -141,32 +142,52 @@ export const Chrome = forwardRef<ChromeHandle, ChromeProps>(function Chrome(prop
       alive = false;
       clearTimeout(timer);
     };
-  }, [box, frames, hostId]);
+  }, [box, canvasId]);
 
   const ratio = useRef<number>();
   if (ratio.current === undefined) ratio.current = pixelRatio();
 
   useEffect(() => {
-    if (!box || nodes.length !== frames) return;
+    if (!box || !node) return;
     const dpr = ratio.current ?? 1;
-    const cellW = box.w + PAD * 2;
-    const cellH = box.h + PAD * 2;
+    const cellW = Math.max(1, Math.round((box.w + PAD * 2) * dpr));
+    const cellH = Math.max(1, Math.round((box.h + PAD * 2) * dpr));
     const ops = buildFrames(layers, box.w, box.h, { seed, roughness, boil });
-    nodes.forEach((node, frame) => {
+    const urls: string[] = [];
+
+    for (const frame of ops) {
       // canvas width assignment resets the context, so sizes and scale are
       // re-applied before every paint
-      node.width = Math.max(1, Math.round(cellW * dpr));
-      node.height = Math.max(1, Math.round(cellH * dpr));
+      node.width = cellW;
+      node.height = cellH;
       const ctx = node.getContext("2d");
       if (!ctx) return;
       ctx.scale(dpr, dpr);
-      paintFrame(ctx, ops[frame], box.w, box.h);
-    });
-  }, [box, nodes, frames, layers, seed, roughness, boil]);
+      paintFrame(ctx, frame, box.w, box.h);
+      const url = node.toDataURL?.("image/png");
+      urls.push(url ?? "");
+    }
 
-  // stable objects keep Taro's Canvas element from re-rendering: its H5
-  // implementation rewrites the backing-store size on every render
-  const canvasStyle = useMemo(() => {
+    if (urls.length === frameTotal && urls.every(Boolean)) {
+      setFrameUrls((prev) =>
+        prev.length === urls.length && prev.every((u, i) => u === urls[i]) ? prev : urls,
+      );
+    }
+  }, [box, node, frameTotal, layers, seed, roughness, boil]);
+
+  const canvasStyle = useMemo(
+    () => ({
+      position: "absolute" as const,
+      left: "-9999px",
+      top: "0px",
+      width: "1px",
+      height: "1px",
+      opacity: 0,
+    }),
+    [],
+  );
+
+  const frameStyle = useMemo(() => {
     if (!box) return undefined;
     return {
       position: "absolute" as const,
@@ -174,24 +195,37 @@ export const Chrome = forwardRef<ChromeHandle, ChromeProps>(function Chrome(prop
       top: `${-PAD}px`,
       width: `${box.w + PAD * 2}px`,
       height: `${box.h + PAD * 2}px`,
+      backgroundSize: "100% 100%",
+      backgroundRepeat: "no-repeat",
     };
   }, [box]);
 
-  const hostClass = inline ? `drawably-host drawably-host--inline ${className ?? ""}` : `drawably-host ${className ?? ""}`;
+  const hostClass = inline
+    ? `drawably-host drawably-host--inline ${className ?? ""}`
+    : `drawably-host ${className ?? ""}`;
 
   return (
     <View id={hostId} className={hostClass} style={style} {...rest}>
-      {box &&
-        Array.from({ length: frames }, (_, frame) => (
-          <Canvas
-            key={frame}
-            id={`${hostId}-frame-${frame}`}
-            type="2d"
-            ariaHidden
-            className={frames > 1 ? `drawably-canvas drawably-boil drawably-boil--${frame}` : "drawably-canvas"}
-            style={canvasStyle}
-          />
-        ))}
+      {box && (
+        <Canvas
+          id={canvasId}
+          type="2d"
+          ariaHidden
+          className="drawably-canvas"
+          style={canvasStyle}
+        />
+      )}
+      {frameUrls.map((url, frame) => (
+        <View
+          key={`frame-${frame}`}
+          className={
+            frameUrls.length > 1
+              ? `drawably-frame drawably-boil drawably-boil--${frame}`
+              : "drawably-frame"
+          }
+          style={{ ...frameStyle, backgroundImage: `url("${url}")` }}
+        />
+      ))}
       <View className="drawably-content">{children}</View>
     </View>
   );
