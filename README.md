@@ -213,6 +213,19 @@ fields. Mini programs have no form semantics of their own, so the components
 expose `role` and `aria-*` attributes for screen readers; H5 keyboard
 activation is not provided by the library.
 
+## Development
+
+```sh
+bun install
+bun run test
+bun run build
+
+cd demo
+bun install
+bun run build:h5      # writes demo/dist; serves the H5 demo
+bun run build:weapp   # writes the mini program bundle
+```
+
 ## License
 
 MIT. Original library by Daniel Belyi.

@@ -58,8 +58,9 @@ DOM, no SVG, no `getClientRects`, no `ResizeObserver`.
 | `style.css` | host/content layout, frame keyframes, reduced motion |
 | `demo/` | Taro 4 app used to verify H5 visually and to compile for weapp |
 
-`dist/` is built by `bun run build` (`tsc`); the demo consumes it through a
-`file:` dependency.
+`dist/` is built by `bun run build` (`tsc`); the demo links the package with
+`link:..` and its build scripts call the library build first, so a clean clone
+is one `bun install && bun run build:h5` inside `demo/`.
 
 ## Adding a component
 
