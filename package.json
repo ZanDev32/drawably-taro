@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "Hand-drawn UI for Taro. Canvas chrome over real Taro controls, seeded per mount, boiling like a doodle.",
   "license": "MIT",
-  "author": "Daniel Belyi",
+  "author": "ZanDev32",
   "repository": {
     "type": "git",
     "url": "https://github.com/ZanDev32/drawably.git"
