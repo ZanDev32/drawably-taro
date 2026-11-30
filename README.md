@@ -1,5 +1,7 @@
 # drawably-taro
 
+[![npm version](https://img.shields.io/npm/v/drawably-taro.svg)](https://www.npmjs.com/package/drawably-taro)
+
 Hand-drawn UI for Taro 4 with React 18. A port of [drawably](https://github.com/danielwh2/drawably): the same seeded pen sketches, the same controls, rasterized on a 2D canvas and shown as PNG backgrounds instead of SVG so they work where a DOM does not exist.
 
 Every mount draws a fresh sketch from seeded randomness. The stroke boils in
@@ -34,18 +36,12 @@ takes children, arrow takes element ids.
 
 ## Install
 
-This fork is not published to npm. Build it from the repository and link it
-into your app:
-
 ```sh
-git clone https://github.com/ZanDev32/drawably
-cd drawably
-bun install
-bun run build
-bun link
-
-# in your Taro app
-bun link drawably-taro
+bun add drawably-taro
+# or
+npm i drawably-taro
+# or
+pnpm add drawably-taro
 ```
 
 Taro 4 and React 18 are peers. Import the stylesheet once, in `app.ts`:
@@ -220,7 +216,7 @@ Also exported: `roughLine`, `roughCircle`, `roughEllipse`, `roughArrow`,
 | Platform | Status |
 | --- | --- |
 | H5 | Works; verified in the demo |
-| WeChat mini program | Verified in WeChat DevTools 2.02.2609250, base library 3.5.8; canvas path needs 2.9.0+ |
+| WeChat mini program | Verified in WeChat DevTools 2.02.2609250, base library 3.5.8; offscreen canvas needs 2.16.1+ |
 | Alipay / Swan / QQ / JD | Same component set, untested |
 | React Native | Not supported: Taro RN has no canvas layer |
 
@@ -236,6 +232,14 @@ bun install
 bun run test
 bun run build
 
+# use the checkout in another app
+bun link
+```
+
+The demo links this package with `link:..` and its build scripts rebuild the
+library first:
+
+```sh
 cd demo
 bun install
 bun run build:h5      # writes demo/dist; serves the H5 demo

@@ -3,7 +3,9 @@ name: Publish
 on:
   push:
     tags:
-      - "v*"
+      # the fork inherited drawably's v0.1.0 ... v0.4.2 tags, so releases use
+      # a package-specific prefix instead of colliding with them
+      - "drawably-taro-v*"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -48,28 +50,32 @@ jobs:
         run: bun run build
 
       - name: Check the tag matches package.json
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/drawably-taro-v')
         run: |
           set -euo pipefail
-          tag="${GITHUB_REF_NAME#v}"
+          tag="${GITHUB_REF_NAME#drawably-taro-v}"
           version="$(node -p "require('./package.json').version")"
           if [ "$tag" != "$version" ]; then
             echo "::error::tag v${tag} does not match package.json ${version}"
             exit 1
           fi
 
-      - name: Show package contents
-        run: npm pack --dry-run
-
-      - name: Require NPM_TOKEN
-        if: ${{ github.event_name != 'workflow_dispatch' || !inputs.dry_run }}
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: Verify the tarball contains the build
         run: |
-          if [ -z "${NODE_AUTH_TOKEN}" ]; then
-            echo "::error::NPM_TOKEN is not set. Add it under Settings -> Secrets and variables -> Actions."
-            exit 1
-          fi
+          set -euo pipefail
+          npm pack --dry-run --json > /tmp/pack.json
+          node -e '
+            const pack = require("/tmp/pack.json");
+            const entry = Array.isArray(pack) ? pack[0] : Object.values(pack)[0];
+            const files = entry.files.map((f) => f.path);
+            for (const required of ["dist/index.js", "dist/index.d.ts", "style.css"]) {
+              if (!files.includes(required)) {
+                console.error(`::error::${required} is missing from the npm tarball`);
+                process.exit(1);
+              }
+            }
+          '
+          npm pack --dry-run
 
       - name: Skip an already published version
         id: exists
@@ -82,6 +88,16 @@ jobs:
             echo "${name}@${version} is already on npm, skipping."
           else
             echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Require NPM_TOKEN
+        if: ${{ steps.exists.outputs.published == 'false' && (github.event_name != 'workflow_dispatch' || !inputs.dry_run) }}
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "${NODE_AUTH_TOKEN}" ]; then
+            echo "::error::NPM_TOKEN is not set. Add it under Settings -> Secrets and variables -> Actions."
+            exit 1
           fi
 
       - name: Publish

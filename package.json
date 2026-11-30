@@ -1,12 +1,12 @@
 {
   "name": "drawably-taro",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Hand-drawn UI for Taro. Canvas chrome over real Taro controls, seeded per mount, boiling like a doodle.",
   "license": "MIT",
   "author": "ZanDev32",
   "repository": {
     "type": "git",
-    "url": "https://github.com/ZanDev32/drawably.git"
+    "url": "git+https://github.com/ZanDev32/drawably.git"
   },
   "keywords": [
     "taro",
@@ -46,7 +46,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "check": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "prepublishOnly": "bun run build"
   },
   "peerDependencies": {
     "@tarojs/components": "^4.0.0",
