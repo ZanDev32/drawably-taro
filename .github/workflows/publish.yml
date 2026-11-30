@@ -32,7 +32,8 @@ jobs:
         with:
           bun-version: 1.4.5
 
-      - uses: actions/setup-node@v6
+      # v7 no longer injects a dummy NODE_AUTH_TOKEN when registry-url is set
+      - uses: actions/setup-node@v7
         with:
           # trusted publishing needs npm >= 11.5.1 and Node >= 22.14.0
           node-version: 24
@@ -101,8 +102,8 @@ jobs:
         if: ${{ steps.exists.outputs.published == 'false' && (github.event_name != 'workflow_dispatch' || !inputs.dry_run) }}
         # npm detects the GitHub OIDC environment and exchanges it for a
         # short-lived publish token. Provenance is added automatically.
-        run: npm publish --access public --loglevel verbose
+        run: npm publish --access public --provenance --loglevel verbose
 
       - name: Dry run
         if: ${{ steps.exists.outputs.published == 'false' && github.event_name == 'workflow_dispatch' && inputs.dry_run }}
-        run: npm publish --access public --loglevel verbose --dry-run
+        run: npm publish --access public --provenance --loglevel verbose --dry-run
