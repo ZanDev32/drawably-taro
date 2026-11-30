@@ -225,6 +225,24 @@ fields. Mini programs have no form semantics of their own, so the components
 expose `role` and `aria-*` attributes for screen readers; H5 keyboard
 activation is not provided by the library.
 
+## Releasing
+
+The `Publish` workflow runs on a `drawably-taro-v*` tag. The fork inherited
+drawably's own `v0.1.0` ... `v0.4.2` tags, so release tags need this prefix.
+Set `NPM_TOKEN` under Settings -> Secrets and variables -> Actions, bump the
+version, then:
+
+```sh
+git tag drawably-taro-v0.1.1
+git push origin drawably-taro-v0.1.1
+```
+
+The workflow installs, typechecks, tests, builds, checks that the tag matches
+`package.json`, verifies the tarball contains `dist/index.js`, and publishes
+with `--provenance`. A version that is already on npm is skipped, so re-running
+a tag is safe. `workflow_dispatch` runs the same pipeline as a dry run by
+default.
+
 ## Development
 
 ```sh
