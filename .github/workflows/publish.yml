@@ -32,10 +32,12 @@ jobs:
         with:
           bun-version: 1.4.5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
-          node-version: 22
+          # trusted publishing needs npm >= 11.5.1 and Node >= 22.14.0
+          node-version: 24
           registry-url: "https://registry.npmjs.org"
+          package-manager-cache: false
 
       - name: Install
         run: bun install --frozen-lockfile
@@ -70,7 +72,7 @@ jobs:
             const files = entry.files.map((f) => f.path);
             for (const required of ["dist/index.js", "dist/index.d.ts", "style.css"]) {
               if (!files.includes(required)) {
-                console.error(`::error::${required} is missing from the npm tarball`);
+                console.error("::error::" + required + " is missing from the npm tarball");
                 process.exit(1);
               }
             }
@@ -90,21 +92,11 @@ jobs:
             echo "published=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Require NPM_TOKEN
-        if: ${{ steps.exists.outputs.published == 'false' && (github.event_name != 'workflow_dispatch' || !inputs.dry_run) }}
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          if [ -z "${NODE_AUTH_TOKEN}" ]; then
-            echo "::error::NPM_TOKEN is not set. Add it under Settings -> Secrets and variables -> Actions."
-            exit 1
-          fi
-
       - name: Publish
         if: ${{ steps.exists.outputs.published == 'false' && (github.event_name != 'workflow_dispatch' || !inputs.dry_run) }}
-        run: npm publish --access public --provenance
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        # npm detects the GitHub OIDC environment and exchanges it for a
+        # short-lived publish token. Provenance is added automatically.
+        run: npm publish --access public
 
       - name: Dry run
         if: ${{ steps.exists.outputs.published == 'false' && github.event_name == 'workflow_dispatch' && inputs.dry_run }}

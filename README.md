@@ -229,8 +229,9 @@ activation is not provided by the library.
 
 The `Publish` workflow runs on a `drawably-taro-v*` tag. The fork inherited
 drawably's own `v0.1.0` ... `v0.4.2` tags, so release tags need this prefix.
-Set `NPM_TOKEN` under Settings -> Secrets and variables -> Actions, bump the
-version, then:
+The package uses npm Trusted Publishing: the trusted publisher on npmjs.com
+points at `ZanDev32/drawably-taro` and `.github/workflows/publish.yml`, so no
+`NPM_TOKEN` secret is needed. Bump the version, then:
 
 ```sh
 git tag drawably-taro-v0.1.1
@@ -239,7 +240,7 @@ git push origin drawably-taro-v0.1.1
 
 The workflow installs, typechecks, tests, builds, checks that the tag matches
 `package.json`, verifies the tarball contains `dist/index.js`, and publishes
-with `--provenance`. A version that is already on npm is skipped, so re-running
+through OIDC. Provenance is generated automatically. A version that is already on npm is skipped, so re-running
 a tag is safe. `workflow_dispatch` runs the same pipeline as a dry run by
 default.
 
