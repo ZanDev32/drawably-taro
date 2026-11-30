@@ -39,6 +39,11 @@ jobs:
           registry-url: "https://registry.npmjs.org"
           package-manager-cache: false
 
+      - name: Tool versions
+        run: |
+          node --version
+          npm --version
+
       - name: Install
         run: bun install --frozen-lockfile
 
@@ -96,8 +101,8 @@ jobs:
         if: ${{ steps.exists.outputs.published == 'false' && (github.event_name != 'workflow_dispatch' || !inputs.dry_run) }}
         # npm detects the GitHub OIDC environment and exchanges it for a
         # short-lived publish token. Provenance is added automatically.
-        run: npm publish --access public
+        run: npm publish --access public --loglevel verbose
 
       - name: Dry run
         if: ${{ steps.exists.outputs.published == 'false' && github.event_name == 'workflow_dispatch' && inputs.dry_run }}
-        run: npm publish --access public --dry-run
+        run: npm publish --access public --loglevel verbose --dry-run
